@@ -27,7 +27,7 @@ export function Projects() {
   const query = useQuery({ queryKey: ["projects", workspaceId, "list"], queryFn: () => fetchWithAuth<Paginated<Project>>(`/workspaces/${workspaceId}/projects?page_size=100`), enabled: Boolean(workspaceId) });
   const projectItems = useMemo(() => query.data?.items ?? [], [query.data]);
   const tasksQuery = useQuery({ queryKey: ["tasks", workspaceId, "project-cards"], queryFn: () => fetchWithAuth<Paginated<Task>>(`/workspaces/${workspaceId}/tasks?page_size=100`), enabled: Boolean(workspaceId) });
-  const healthQueries = useQueries({ queries: projectItems.map((project) => ({ queryKey: ["project-health", workspaceId, project.id], queryFn: () => fetchWithAuth<ProjectHealth>(`/projects/${project.id}/health`), enabled: Boolean(workspaceId) })) });
+  const healthQueries = useQueries({ queries: projectItems.map((project) => ({ queryKey: ["project-health", workspaceId, project.id], queryFn: () => fetchWithAuth<ProjectHealth>(`/workspaces/${workspaceId}/projects/${project.id}/health`), enabled: Boolean(workspaceId) })) });
   const remove = useMutation({ mutationFn: (project: Project) => fetchWithAuth<void>(`/workspaces/${workspaceId}/projects/${project.id}`, { method: "DELETE" }), onSuccess: () => { setDeleting(null); showToast("Project deleted."); void queryClient.invalidateQueries({ queryKey: ["projects", workspaceId] }); }, onError: (error) => showToast(toUserMessage(error), "error") });
   const filtered = projectItems.filter((project) => tab === "ALL" || (tab === "ACTIVE" ? project.status === "ACTIVE" : project.status === "ARCHIVED"));
   const tabs: Array<{ value: ProjectTab; label: string }> = [{ value: "ALL", label: "All projects" }, { value: "ACTIVE", label: "Active" }, { value: "ARCHIVED", label: "Archived" }];
