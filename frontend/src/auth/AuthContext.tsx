@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const refreshInFlightRef = useRef<Promise<TokenResponse | null> | null>(null);
 
   const clearAuth = useCallback(() => {
     localStorage.removeItem(ACCESS_KEY);
@@ -47,20 +49,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const rotateRefreshToken = useCallback(async (): Promise<TokenResponse | null> => {
+    if (refreshInFlightRef.current) return refreshInFlightRef.current;
     if (!refreshToken) return null;
-    try {
-      const tokens = await apiRequest<TokenResponse>("/auth/refresh", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
-      });
-      saveTokens(tokens);
-      return tokens;
-    } catch {
-      setSessionExpired(true);
-      clearAuth();
-      return null;
-    }
+
+    const refreshPromise = (async () => {
+      try {
+        const tokens = await apiRequest<TokenResponse>("/auth/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        saveTokens(tokens);
+        return tokens;
+      } catch {
+        setSessionExpired(true);
+        clearAuth();
+        return null;
+      } finally {
+        refreshInFlightRef.current = null;
+      }
+    })();
+
+    refreshInFlightRef.current = refreshPromise;
+    return refreshPromise;
   }, [clearAuth, refreshToken, saveTokens]);
 
   const fetchWithAuth = useCallback(
